@@ -2,11 +2,27 @@
 
 **OMA Studio (Oh My Agent)** builds custom agent roles for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): you describe one role as a small record, the plugin compiles it into a Cordis composition and registers it as an **Agent Preset** — the same object the preset picker lists, a session mounts, and a subagent can be delegated with.
 
-No YAML editing, no restart, no hand-written plugin rows: a role becomes live the moment you save it, from the Settings page or from the agent itself.
+No YAML editing, no restart, no hand-written plugin rows: a role becomes live the moment you save it — from **专家市场 (Expert Market)** in the left sidebar, or from the agent itself.
 
 ```
 record  →  entry list (persona / tools / skills / delegation)  →  agentPresets.register()  →  presets.json
 ```
+
+## Screenshots
+
+**专家市场** — the roster lives in the sidebar; each card carries mount state, tool/skill counts and a chat switch.
+
+![The 专家市场 roster](docs/screenshots/market.png)
+
+**The editor** — identity, capabilities and the optional guide are three tabs; panels stay mounted, and the tab that owns a validation problem carries a dot.
+
+| Identity | Capabilities |
+| --- | --- |
+| ![Identity tab](docs/screenshots/editor-identity.png) | ![Capabilities tab](docs/screenshots/editor-capabilities.png) |
+
+**Delegation** — default role, allowlist and depth share one row; the question mark next to the label explains how the three combine.
+
+![Delegation row](docs/screenshots/editor-delegation.png)
 
 ## DSH compatibility
 
@@ -20,7 +36,7 @@ OMA Studio makes that composition a first-class, editable artifact:
 
 - **One record, one role.** Persona prefix, tool switches, skill roots, delegation rights.
 - **Live mount.** Saving a record mounts the composition immediately; no profile restart, no patch file.
-- **Two identical faces.** The `oma_studio` agent tool and the Settings section call the same Host service methods, so what the user clicks and what the model writes cannot diverge.
+- **Two identical faces.** The `oma_studio` agent tool and the 专家市场 page call the same Host service methods, so what the user clicks and what the model writes cannot diverge.
 - **Crash-safe persistence.** A record reaches disk only after its composition mounted *and* was audited as usable; a failed re-mount rolls the previous composition back.
 
 ## Install
@@ -42,6 +58,8 @@ Or add it to a profile manifest by hand:
 cd ~/.dsh/profiles/<profile> && pnpm install && dsh <profile>
 ```
 
+The Host half loads when the profile process starts, so after editing this package restart DSH; refreshing the window only reloads the browser half (a stale Host answers the new UI with `404` on routes it does not have yet).
+
 The Host half needs `@deepseek-ai/cordis`, `@deepseek-ai/schemastery`, `@deepseek-ai/dsh-tools`, `@deepseek-ai/dsh-sandbox` and `@deepseek-ai/dsh-typert-protocol`; they are declared as dependencies, so a plain `pnpm install` inside the package directory (or the profile's install of the linked package) resolves them.
 
 ## The record
@@ -55,7 +73,7 @@ The Host half needs `@deepseek-ai/cordis`, `@deepseek-ai/schemastery`, `@deepsee
   "persona": { "prefix": "你是一名严谨的研究员。结论必须标注来源。" },
   "tools": { "web": true, "fs": "read-only", "bash": false, "jobs": false, "todo": true, "askUser": true, "present": true },
   "skills": { "mode": "isolated", "dirs": ["/abs/path/role-skills/researcher"] },
-  "subagent": { "provider": "spawn", "toolName": "subagent", "allowedAgentPresets": ["researcher", "implementer"], "maxDepth": 1 }
+  "subagent": { "provider": "spawn", "toolName": "subagent", "agentPreset": "standard", "allowedAgentPresets": ["researcher", "implementer"], "maxDepth": 1 }
 }
 ```
 
@@ -70,18 +88,25 @@ The Host half needs `@deepseek-ai/cordis`, `@deepseek-ai/schemastery`, `@deepsee
 | `tools.jobs` / `todo` / `askUser` / `present` | The matching tool rows. |
 | `skills.mode` | `none` mounts nothing. `default` mounts the host skill roots plus the skill loader. `isolated` mounts a `cordis:group` with `isolate.skills` whose filesystem provider sees **only** `skills.dirs`. |
 | `subagent.provider` | `null` mounts nothing. `spawn` mounts a `cordis:group` (isolated workflow engine) with `@deepseek-ai/dsh-tool-subagent` for an independent preset, model selection and a depth budget. `pi` mounts the same tool against the local Pi coding agent. |
+| `subagent.agentPreset` | Default child preset for `spawn`; omitted (`null`) inherits the parent agent. Most roles should point at `standard` so an unnamed delegation lands on the native DSH agent instead of a copy of the caller. Ignored by `pi`. |
+| `subagent.allowedAgentPresets` | The allowlist the model may name through `agent_preset`; **not** a default target. An empty list hides the parameter, so only `agentPreset` (or parent inheritance) applies. The editor edits it as a chip multi-select and pins `agentPreset` inside it. |
 
 Every preset also carries a `@deepseek-ai/dsh-time-context` row, so a role always knows the current time.
 
+### Skills are discovered, not typed
+
+The role form no longer asks for skill paths. A three-way source control replaces the directory text fields: **no skills**, **all host skills**, or **only the ones I pick**. Discovery happens in the last mode and has the same two dimensions the skill loader reads: **global** — `~/.dsh/skills` and `~/.agents/skills`, plus the bundled root and any custom profile root — and **project** — `<workspace>/.dsh/skills` and `<workspace>/.agents/skills`, read both at the workspace and at its project root, so a folder opened inside a repository still sees repository-wide skills. The picker lists the two groups with their counts and paths, and renders a searchable checkbox list with name, description, `whenToUse` and source. Ticking one records that directory in `skills.dirs`; unticking the last one falls back to `none`. The other two modes stay one line of prose instead of a list nobody needs to read.
+
+A checkbox is a directory because that is the unit a record mounts: a bundle skill owns its own directory, while several flat Markdown skills in one root really do mount together, and the row says so. Modes explain their own trade-off, and the all-host mode says out loud that project skills follow the workspace. Directories a record already carries outside the discovered list stay editable below the list, and `list_skills` gives the model the same view.
 ### The `pi` provider is narrower, on purpose
 
-`dsh-subagent-pi` registers `NO_START_CAPABILITIES`: no agent presets, no child model selection, no depth limit, no output schema. `tool-subagent` refuses those fields at mount time, so OMA Studio compiles a `pi` delegation as provider + tool name only, and the Settings form disables the other three fields with that explanation. Use `spawn` when a role must delegate to a *named role*.
+`dsh-subagent-pi` registers `NO_START_CAPABILITIES`: no agent presets, no child model selection, no depth limit, no output schema. `tool-subagent` refuses those fields at mount time, so OMA Studio compiles a `pi` delegation as provider + tool name only, and the role form disables the other three fields with that explanation. Use `spawn` when a role must delegate to a *named role*.
 
 ## The two faces
 
 **Agent tool `oma_studio`** — `list`, `get`, `create`, `update`, `remove`, `set_chat_visible`. Results are JSON: `{ok: true, value}` or `{ok: false, error: {code, message}, nextStep}`. `list` merges this package's presets with the profile's own declarations and marks each `active` or reports its registry diagnostic.
 
-**Settings → OMA Studio** — the same roster as cards (name, id, source badge, mounted/error badge, tool count, diagnostic), a search field over name/id/description, and a form for every field of the record. Profile presets appear read-only: they are edited in the profile patch file, and the page says so.
+**专家市场 (left sidebar) → the market panel** — the same roster as cards (name, id, source badge, mounted/error badge, tool count, diagnostic), a search field over name/id/description, and an editor dialog for every field of the record. The dialog groups the record into three tabs — identity, capabilities (tools, skills, delegation), and the optional card descriptions — keeps every panel mounted so switching is instant, puts a warning dot on the tab that owns a validation problem (Save jumps there), closes on Esc or a scrim click, keeps Tab inside, and asks before discarding unsaved edits. The delegation block puts default role, allowlist and depth on one row; the allowlist is a chip multi-select whose default role is pinned and cannot be removed, and the question mark next to its label explains the rule on demand instead of printing it permanently. All three controls share one height token, so the row reads as a single line. It has its own main panel and sidebar row; the Settings page no longer carries an OMA Studio section. The roster refreshes when the panel regains focus — the agent can add a role from any conversation — cards offer a duplicate action, and deleting a role or closing a form with unsaved edits goes through an in-app confirm instead of a native dialog. Profile presets appear read-only: they are edited in the profile patch file, and the page says so.
 
 The four presets the shipped `@deepseek-ai/dsh-web-app` bundle declares (`standard`, `ptc`, `minimal`, `cordis`) are hidden by default, so the page opens on your own roles; tick **Show system presets** to include them. The filter is that fixed id list, never the preset source, so a role you declared in your own patch layer (for example `coordinator`) always appears. The `oma_studio` tool takes the same `includeSystem` flag, and an explicit `get` by id reads a system preset even while the list hides it.
 
@@ -110,7 +135,7 @@ pnpm install
 pnpm run check        # node --check on both halves
 ```
 
-Layout: `lib/index.js` (service, compiler, agent tool, routes), `lib/client.js` (Settings section), `cordis.patch.yml` (one Host row), `locale/*.json` (roster metadata).
+Layout: `lib/index.js` (service, compiler, agent tool, skill discovery, routes), `lib/client.js` (专家市场 page and sidebar row), `cordis.patch.yml` (one Host row), `locale/*.json` (roster metadata).
 
 ## License
 

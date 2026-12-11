@@ -1,7 +1,7 @@
 {
   "name": "dsh-oma-studio",
-  "version": "0.3.0",
-  "description": "OMA Studio (Oh My Agent) — build, edit and manage DeepSeek Harness agent presets as a deterministic agent team, from the Settings page or an agent tool.",
+  "version": "0.5.0",
+  "description": "OMA Studio (Oh My Agent) — build, edit and manage DeepSeek Harness agent presets as a deterministic agent team, from the 专家市场 panel in the left sidebar or an agent tool, with auto-discovered skills.",
   "keywords": [
     "dsh",
     "deepseek-harness",
@@ -29,6 +29,7 @@
     "icon.svg",
     "README.md",
     "README.zh.md",
+    "docs/screenshots/*.png",
     "LICENSE"
   ],
   "scripts": {
